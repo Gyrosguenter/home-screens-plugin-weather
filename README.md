@@ -1,6 +1,6 @@
 # Animiertes Wetter · Animated Weather
 
-**[Deutsch](#deutsch) · [English](#english)** · Plugin für / for [Home Screens](https://github.com/home-screens/home-screens) · v0.1.0
+**[Deutsch](#deutsch) · [English](#english)** · Plugin für / for [Home Screens](https://github.com/home-screens/home-screens) · v0.2.0
 
 <p align="center"><img src="docs/screenshot.png" alt="Animated Weather" width="760"></p>
 
@@ -39,7 +39,7 @@ Aktuelles Wetter mit **Stunden- und Tagesvorhersage** und **animierten Wettersym
 | Ortsname | Nur Anzeige (z. B. `München`). Leer = kein Ortsname. |
 | Breitengrad / Längengrad | Koordinaten deines Ortes, z. B. `48.1371` / `11.5754`. **Tipp:** In Google Maps mit Rechtsklick auf den Ort die Koordinaten kopieren. |
 | Stunden der Vorhersage | Wie viele Stunden gezeigt werden (Standard 6). |
-| Tage der Vorhersage | Wie viele Tage gezeigt werden (Standard 4). |
+| Tage der Vorhersage | Wie viele Tage gezeigt werden (Standard 4, in Kacheln unter 1200 Pixel höchstens 3). |
 | Aktualisierung (ms) | Standard 10 Minuten. |
 
 ### Aktualisieren
@@ -94,7 +94,7 @@ Current weather with **hourly and daily forecast** and **animated weather icons*
 | Location name | Display only (e.g. `Munich`). Empty = no name. |
 | Latitude / Longitude | Coordinates of your place, e.g. `48.1371` / `11.5754`. **Tip:** right-click the place in Google Maps to copy its coordinates. |
 | Hours of forecast | How many hours are shown (default 6). |
-| Days of forecast | How many days are shown (default 4). |
+| Days of forecast | How many days are shown (default 4; at most 3 in tiles narrower than 1200 pixels). |
 | Refresh (ms) | Default 10 minutes. |
 
 ### Updating
@@ -116,7 +116,7 @@ The module queries `api.open-meteo.com` through the server proxy with the coordi
 
 ## Technik / Technical notes
 
-- **ID / Manifest:** `weather-animated` – Version 0.1.0, License MIT
+- **ID / Manifest:** `weather-animated` – Version 0.2.0, License MIT
 - Bauen / Build: `npm install && npm run build && npm test`
 - Release-Archiv für die Installation / Release archive used for installation: `weather-animated.tar.gz` (enthält / contains `weather-animated/manifest.json` + `weather-animated/dist/bundle.js`)
 - Teil eines privaten Heim-Projekts (Magic-Mirror-Ersatz); als eigenes öffentliches Repo geführt, damit die Installations-URL ohne Anmeldung erreichbar ist / Part of a private home project (Magic Mirror replacement); kept as its own public repo so the install URL works without login.

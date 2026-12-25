@@ -56,6 +56,53 @@ export interface Forecast {
   todayMin: number | null;
   hourly: HourPoint[];
   daily: DayPoint[];
+  /** Kurzer Klartext zum Niederschlag, z. B. "Ab 15 Uhr Regen". */
+  outlook: string;
+}
+
+/** Ab dieser Wahrscheinlichkeit gilt eine Stunde als nass, auch wenn der
+ *  Wettercode noch "bedeckt" meldet (beides stammt aus verschiedenen Modellen
+ *  und widerspricht sich gelegentlich). */
+const WET_PROBABILITY = 70;
+const OUTLOOK_HOURS = 12;
+
+function isWetKind(kind: IconKind): boolean {
+  return kind === 'drizzle' || kind === 'rain' || kind === 'snow' || kind === 'thunder';
+}
+
+/** Symbol einer Stunde, passend zur angezeigten Regenwahrscheinlichkeit. */
+export function hourIconKind(h: Pick<HourPoint, 'code' | 'temp' | 'precipProbability'>): IconKind {
+  const kind = describeCode(h.code).kind;
+  if (isWetKind(kind) || (h.precipProbability ?? 0) < WET_PROBABILITY) return kind;
+  return h.temp <= 0 ? 'snow' : 'drizzle';
+}
+
+function precipWord(kind: IconKind): string {
+  if (kind === 'snow') return 'Schnee';
+  if (kind === 'thunder') return 'Gewitter';
+  return 'Regen';
+}
+
+/** Der eine Satz, den man im Vorbeigehen braucht. `hours` sind die nächsten
+ *  vollen Stunden nach `nowHour`. */
+export function precipOutlook(currentCode: number, nowHour: number, hours: HourPoint[]): string {
+  if (hours.length === 0) return '';
+  const wet = hours.map((h) => isWetKind(hourIconKind(h)));
+  const currentKind = describeCode(currentCode).kind;
+
+  if (isWetKind(currentKind)) {
+    // Erst zwei trockene Stunden in Folge zählen als Ende, nicht jede Lücke.
+    const end = wet.findIndex((w, i) => !w && i + 1 < wet.length && !wet[i + 1]);
+    const word = precipWord(currentKind);
+    return end === -1 ? `${word} hält an` : `${word} bis ${hours[end].hour} Uhr`;
+  }
+
+  const start = wet.indexOf(true);
+  if (start === -1) return 'Bleibt trocken';
+  const { hour } = hours[start];
+  const word = precipWord(hourIconKind(hours[start]));
+  if (hour < nowHour) return `${hour < 5 ? 'Nachts' : 'Morgen'} ab ${hour} Uhr ${word}`;
+  return `Ab ${hour} Uhr ${word}`;
 }
 
 /** Antwort von Open-Meteo, nur die verwendeten Felder. */
@@ -113,15 +160,15 @@ export function buildForecast(
     wind: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : null,
   };
 
-  const hourly: HourPoint[] = [];
+  const upcoming: HourPoint[] = [];
   const h = data?.hourly;
   if (h?.time && h.temperature_2m && h.weather_code && cur.time) {
     // Zeitstrings sind lokale Ortszeit ("2026-10-10T16:00"); ein
     // Stringvergleich bis zur Stunde genügt und umgeht Zeitzonenumrechnung.
     const currentHour = cur.time.slice(0, 13);
-    for (let i = 0; i < h.time.length && hourly.length < hourlyCount; i++) {
+    for (let i = 0; i < h.time.length && upcoming.length < Math.max(hourlyCount, OUTLOOK_HOURS); i++) {
       if (h.time[i].slice(0, 13) <= currentHour) continue;
-      hourly.push({
+      upcoming.push({
         hour: Number(h.time[i].slice(11, 13)),
         temp: h.temperature_2m[i],
         code: h.weather_code[i],
@@ -130,6 +177,10 @@ export function buildForecast(
       });
     }
   }
+
+  const hourly = upcoming.slice(0, hourlyCount);
+  const nowHour = Number(cur.time?.slice(11, 13) ?? 0);
+  const outlook = precipOutlook(current.code, nowHour, upcoming.slice(0, OUTLOOK_HOURS));
 
   const daily: DayPoint[] = [];
   const d = data?.daily;
@@ -149,7 +200,7 @@ export function buildForecast(
     }
   }
 
-  return { current, todayMax, todayMin, hourly, daily };
+  return { current, todayMax, todayMin, hourly, daily, outlook };
 }
 
 /** 13.6 → "14°" (ganze Grad, "−" statt "-" für Minuswerte). */

@@ -1,7 +1,7 @@
 {
   "id": "weather-animated",
   "name": "Wetter (animiert)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Aktuelles Wetter mit Stunden- und Tagesvorhersage und animierten Wettersymbolen (Open-Meteo, kein API-Key)",
   "author": "Gyrosguenter",
   "license": "MIT",

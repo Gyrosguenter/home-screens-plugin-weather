@@ -1,7 +1,7 @@
 import React from 'react';
 import type { PluginComponentProps } from './hs-plugin';
-import { hostFrameStyle, scalePx } from './host-style';
-import { buildForecast, describeCode, formatTemp, type Forecast } from './weather-logic';
+import { hostFrameStyle } from './host-style';
+import { buildForecast, describeCode, formatTemp, hourIconKind, type Forecast } from './weather-logic';
 import { ICON_KEYFRAMES, WeatherIcon } from './weather-icons';
 
 const PLUGIN_ID = 'weather-animated';
@@ -71,13 +71,37 @@ function useForecast(lat: number, lon: number, hourlyCount: number, dailyCount: 
   return { forecast, failed };
 }
 
-function Cell({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2em', minWidth: 0 }}>
-      {children}
-    </div>
-  );
+/** Breite Kachel: Aktuell | Stunden | Tage als Liste. Schmale Kachel (unter
+ *  1200 px): Tage rutschen als eine Zeile unter die Stunden. */
+const LAYOUT_CSS = `
+.hsw { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 2em; width: 100%; height: 100%; }
+.hsw-now { display: flex; align-items: center; gap: 1.1em; }
+.hsw-temp { font-size: 5.6em; }
+.hsw-outlook { font-size: 1.9em; }
+.hsw-hours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 1.4em; border-left: 1px solid rgba(255,255,255,0.14); border-right: 1px solid rgba(255,255,255,0.14); }
+.hsw-hour { display: flex; flex-direction: column; align-items: center; gap: 0.35em; }
+.hsw-h { font-size: 1.3em; opacity: 0.8; }
+.hsw-t { font-size: 1.9em; font-weight: 600; line-height: 1.1; }
+.hsw-p { font-size: 1.25em; font-weight: 500; color: #93c5fd; min-height: 1.2em; }
+.hsw-days { display: flex; flex-direction: column; gap: 0.5em; }
+.hsw-day { display: flex; align-items: center; gap: 0.6em; font-size: 1.5em; white-space: nowrap; }
+.hsw-wd { width: 1.8em; opacity: 0.8; }
+@container (max-width: 1200px) {
+  .hsw { grid-template-columns: auto minmax(0, 1fr); column-gap: 1.2em; row-gap: 0.6em; }
+  .hsw-now { grid-row: 1 / 3; flex-direction: column; align-items: flex-start; gap: 0.3em; }
+  .hsw-now svg { width: 4.6em; height: 4.6em; }
+  .hsw-temp { font-size: 4.4em; }
+  .hsw-outlook { font-size: 1.45em; }
+  .hsw-hours { padding: 0 0 0 0.8em; border-right: 0; }
+  .hsw-hour svg { width: 2.5em; height: 2.5em; }
+  .hsw-t { font-size: 1.6em; }
+  .hsw-days { flex-direction: row; justify-content: space-around; padding-left: 0.8em; border-left: 1px solid rgba(255,255,255,0.14); }
+  .hsw-day { font-size: 1.1em; gap: 0.35em; }
+  .hsw-day svg { width: 1.7em; height: 1.7em; }
+  .hsw-wd { width: auto; }
+  .hsw-day:nth-child(n+4) { display: none; }
 }
+`;
 
 export default function WeatherAnimatedPlugin({ config, style }: PluginComponentProps) {
   const lat = num(config.latitude, DEFAULT_LAT);
@@ -91,9 +115,7 @@ export default function WeatherAnimatedPlugin({ config, style }: PluginComponent
 
   const root: React.CSSProperties = {
     ...hostFrameStyle(style),
-    display: 'flex',
-    alignItems: 'center',
-    gap: '1.4em',
+    containerType: 'size',
   };
 
   if (!forecast) {
@@ -106,70 +128,68 @@ export default function WeatherAnimatedPlugin({ config, style }: PluginComponent
     );
   }
 
-  const { current, todayMax, todayMin, hourly, daily } = forecast;
+  const { current, todayMax, todayMin, hourly, daily, outlook } = forecast;
   const info = describeCode(current.code);
-  const range = [
-    todayMax !== null ? `↑ ${formatTemp(todayMax)}` : '',
-    todayMin !== null ? `↓ ${formatTemp(todayMin)}` : '',
+  const details = [
+    location,
+    info.label,
+    todayMax !== null && todayMin !== null ? `${formatTemp(todayMax)} / ${formatTemp(todayMin)}` : '',
   ]
     .filter(Boolean)
-    .join('  ');
+    .join(' · ');
 
   return (
     <div style={root}>
-      <style>{ICON_KEYFRAMES}</style>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.9em', flexShrink: 0 }}>
-        <WeatherIcon kind={info.kind} isDay={current.isDay} size={scalePx(112)} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15em' }}>
-          {location && <div style={{ fontSize: '0.8em', opacity: 0.7 }}>{location}</div>}
-          <div style={{ fontSize: '3.2em', fontWeight: 300, lineHeight: 1 }}>{formatTemp(current.temp)}</div>
-          <div style={{ fontSize: '0.95em' }}>{info.label}</div>
-          <div style={{ fontSize: '0.75em', opacity: 0.7, whiteSpace: 'nowrap' }}>
-            {range}
-            {current.feelsLike !== null && `${range ? '  ·  ' : ''}Gefühlt ${formatTemp(current.feelsLike)}`}
+      <style>{ICON_KEYFRAMES + LAYOUT_CSS}</style>
+      <div className="hsw">
+        <div className="hsw-now">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.8em' }}>
+            <WeatherIcon kind={info.kind} isDay={current.isDay} size="8.5em" />
+            <div className="hsw-temp" style={{ fontWeight: 300, lineHeight: 1 }}>
+              {formatTemp(current.temp)}
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35em' }}>
+            <div className="hsw-outlook" style={{ fontWeight: 600, lineHeight: 1.15 }}>
+              {outlook || info.label}
+            </div>
+            <div style={{ fontSize: '1.1em', opacity: 0.8 }}>{details}</div>
+            {current.feelsLike !== null && (
+              <div style={{ fontSize: '1.1em', opacity: 0.8 }}>Gefühlt {formatTemp(current.feelsLike)}</div>
+            )}
           </div>
         </div>
-      </div>
 
-      {(hourly.length > 0 || daily.length > 0) && (
-        <>
-          <div style={{ alignSelf: 'stretch', width: 1, background: 'rgba(255,255,255,0.12)' }} />
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
-            {hourly.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${hourly.length}, 1fr)`, gap: '0.4em' }}>
-                {hourly.map((h) => (
-                  <Cell key={h.hour}>
-                    <span style={{ fontSize: '0.7em', opacity: 0.7 }}>{h.hour} Uhr</span>
-                    <WeatherIcon kind={describeCode(h.code).kind} isDay={h.isDay} size={scalePx(40)} />
-                    <span style={{ fontSize: '0.95em', fontWeight: 600 }}>{formatTemp(h.temp)}</span>
-                    {h.precipProbability !== null && h.precipProbability >= 30 && (
-                      <span style={{ fontSize: '0.65em', color: '#60a5fa' }}>{Math.round(h.precipProbability)} %</span>
-                    )}
-                  </Cell>
-                ))}
+        {hourly.length > 0 && (
+          <div className="hsw-hours">
+            {hourly.map((h) => (
+              <div className="hsw-hour" key={h.hour}>
+                <span className="hsw-h">{h.hour} Uhr</span>
+                <WeatherIcon kind={hourIconKind(h)} isDay={h.isDay} size="3.6em" />
+                <span className="hsw-t">{formatTemp(h.temp)}</span>
+                <span className="hsw-p">
+                  {h.precipProbability !== null && h.precipProbability >= 30 ? `${Math.round(h.precipProbability)} %` : ''}
+                </span>
               </div>
-            )}
-            {hourly.length > 0 && daily.length > 0 && (
-              <div style={{ height: 1, background: 'rgba(255,255,255,0.1)' }} />
-            )}
-            {daily.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${daily.length}, 1fr)`, gap: '0.4em' }}>
-                {daily.map((d) => (
-                  <Cell key={d.weekday}>
-                    <span style={{ fontSize: '0.75em', opacity: 0.8 }}>{d.weekday}</span>
-                    <WeatherIcon kind={describeCode(d.code).kind} isDay size={scalePx(40)} />
-                    <span style={{ fontSize: '0.85em' }}>
-                      <b style={{ fontWeight: 600 }}>{formatTemp(d.max)}</b>
-                      <span style={{ opacity: 0.6 }}> / {formatTemp(d.min)}</span>
-                    </span>
-                  </Cell>
-                ))}
-              </div>
-            )}
+            ))}
           </div>
-        </>
-      )}
+        )}
+
+        {daily.length > 0 && (
+          <div className="hsw-days">
+            {daily.map((d) => (
+              <div className="hsw-day" key={d.weekday}>
+                <span className="hsw-wd">{d.weekday}</span>
+                <WeatherIcon kind={describeCode(d.code).kind} isDay size="1.8em" />
+                <span>
+                  <b style={{ fontWeight: 600 }}>{formatTemp(d.max)}</b>
+                  <span style={{ opacity: 0.7 }}> / {formatTemp(d.min)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

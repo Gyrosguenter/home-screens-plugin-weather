@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildForecast, describeCode, formatTemp, weekdayShort } from './weather-logic';
+import { buildForecast, describeCode, formatTemp, hourIconKind, precipOutlook, weekdayShort, type HourPoint } from './weather-logic';
 
 describe('describeCode', () => {
   it('ordnet WMO-Codes Symbolart und Beschreibung zu', () => {
@@ -81,5 +81,36 @@ describe('buildForecast', () => {
   it('unbrauchbare Antwort → null', () => {
     expect(buildForecast(null, 3, 3)).toBeNull();
     expect(buildForecast({}, 3, 3)).toBeNull();
+  });
+});
+
+const hrs = (start: number, codes: number[], probs: number[] = [], temp = 7): HourPoint[] =>
+  codes.map((code, i) => ({ hour: (start + i) % 24, temp, code, isDay: true, precipProbability: probs[i] ?? 0 }));
+
+describe('hourIconKind', () => {
+  it('zeigt Regen, wenn die Wahrscheinlichkeit hoch ist, der Code aber "bedeckt" meldet', () => {
+    expect(hourIconKind({ code: 3, temp: 7, precipProbability: 88 })).toBe('drizzle');
+    expect(hourIconKind({ code: 3, temp: -2, precipProbability: 88 })).toBe('snow');
+    expect(hourIconKind({ code: 3, temp: 7, precipProbability: 40 })).toBe('cloudy');
+    expect(hourIconKind({ code: 3, temp: 7, precipProbability: null })).toBe('cloudy');
+  });
+});
+
+describe('precipOutlook', () => {
+  it('nennt den Beginn', () => {
+    expect(precipOutlook(3, 13, hrs(14, [3, 61, 61]))).toBe('Ab 15 Uhr Regen');
+    expect(precipOutlook(3, 13, hrs(14, [3, 73]))).toBe('Ab 15 Uhr Schnee');
+  });
+  it('nennt das Ende und ignoriert einzelne Lücken', () => {
+    expect(precipOutlook(61, 13, hrs(14, [61, 3, 61, 3, 3]))).toBe('Regen bis 17 Uhr');
+    expect(precipOutlook(61, 13, hrs(14, [61, 61, 61]))).toBe('Regen hält an');
+  });
+  it('trocken und über Mitternacht', () => {
+    expect(precipOutlook(0, 13, hrs(14, [0, 1, 3]))).toBe('Bleibt trocken');
+    expect(precipOutlook(3, 22, hrs(23, [3, 3, 3, 61]))).toBe('Nachts ab 2 Uhr Regen');
+    expect(precipOutlook(3, 22, hrs(23, [3, 3, 3, 3, 3, 3, 3, 61]))).toBe('Morgen ab 6 Uhr Regen');
+  });
+  it('ohne Stundenwerte leer', () => {
+    expect(precipOutlook(3, 13, [])).toBe('');
   });
 });
